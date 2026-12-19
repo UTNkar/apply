@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
             },
             {
                 protocol: 'https',
-                hostname: 'applytest.utn.se',
+                hostname: 'apply.utn.se',
                 pathname: '/media/**',
             },
         ],
