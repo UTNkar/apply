@@ -14,6 +14,7 @@ from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from unfold.admin import ModelAdmin
@@ -129,6 +130,7 @@ def _application_any_viewable(scopes):
         scope["max_level"] <= board_level or scope["baseline"] is not None
         for scope in scopes.values()
     )
+
 def _current_appointer_roles(user):
     """Return the user's currently held roles with appointer access."""
     if not user or not user.is_authenticated:
@@ -451,10 +453,58 @@ class MemberAdmin(BaseUserAdmin, ModelAdmin):
     search_fields = ("ssn", "email", "name")
     ordering = ("ssn", "email")
     list_filter_submit = True
-    filter_horizontal = ("groups", "user_permissions")
+    # Access is appointment-based. Do not expose Django auth groups here, they
+    # would suggest that group membership grants appointer access (it does not).
+    filter_horizontal = ()
+    readonly_fields = ("access_summary",)
 
     def has_add_permission(self, request):
         return request.user.is_superuser
+
+    @admin.display(description=_("Appointment-based access"))
+    def access_summary(self, obj):
+        """Explain that admin access follows Appointments, never groups."""
+        if obj is None or not obj.pk:
+            return _(
+                "Admin access is granted automatically through Appointments. "
+                "Assigning groups does not grant appointer access."
+            )
+
+        if obj.is_superuser:
+            return _("Superuser: full access to everything.")
+
+        appointments = (
+            obj.appointments.filter(status=Appointment.APPOINTED)
+            .select_related("position__role")
+            .order_by("position__term_end")
+        )
+        items = [
+            format_html(
+                "{} — {} ({} – {})",
+                appointment.position.role.title_en,
+                appointment.position.role.get_role_type_display(),
+                appointment.position.term_from,
+                appointment.position.term_end,
+            )
+            for appointment in appointments
+        ]
+
+        if not items:
+            return format_html(
+                "<strong>{}</strong><br>{}",
+                _("No admin access."),
+                _(
+                    "Admin access is granted automatically when the member is "
+                    "appointed to a group leader role or higher through "
+                    "Appointments. Assigning groups does not grant access."
+                ),
+            )
+
+        return format_html(
+            "{}<br>{}",
+            _("Access is derived from these appointments:"),
+            format_html_join("", "<br>• {}", ((item,) for item in items)),
+        )
 
     fieldsets = (
         (None, {"fields": ("ssn", "email", "password")}),
@@ -466,13 +516,12 @@ class MemberAdmin(BaseUserAdmin, ModelAdmin):
             "Permissions",
             {
                 "fields": (
+                    "access_summary",
                     "is_active",
                     "is_staff",
                     "is_superuser",
                     "verified_email",
                     "status",
-                    "groups",
-                    "user_permissions",
                 )
             },
         ),
@@ -637,6 +686,34 @@ class ApplicationAdmin(AppointerTeamScopeMixin, ModelAdmin):
     inlines = [ReferenceInline]
     actions_row = ("appoint_application", "turn_down_application")
     actions_detail = ("appoint_application", "turn_down_application")
+    readonly_fields = ("member_email", "member_phone_number")
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": (
+                    "position",
+                    "member",
+                    "member_email",
+                    "member_phone_number",
+                    "status",
+                    "decision_date",
+                )
+            },
+        ),
+        (
+            _("Application"),
+            {"fields": ("cover_letter", "qualifications", "gdpr")},
+        ),
+    )
+
+    @admin.display(description=_("Email"), ordering="member__email")
+    def member_email(self, obj):
+        return obj.member.email
+
+    @admin.display(description=_("Phone number"), ordering="member__phone_number")
+    def member_phone_number(self, obj):
+        return obj.member.phone_number
 
     def has_add_permission(self, request):
         return False
