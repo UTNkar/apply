@@ -12,11 +12,43 @@ export function getAPIURL() {
     : "/api";
 }
 
-function getCookie(name: string): string | null {
+export function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop()?.split(";").shift() || null;
+  const prefix = `${name}=`;
+  let value: string | null = null;
+  // Iterate over every cookie and keep the last match. Browsers can hold
+  // multiple cookies with the same name.
+  for (const part of document.cookie.split("; ")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      value = trimmed.slice(prefix.length);
+    }
+  }
+  return value || null;
+}
+
+/**
+ * Return a CSRF token usable in the X-CSRFToken header.
+ *
+ * Reads the readable csrftoken cookie first; if it is missing, asks the
+ * backend for one (which also sets a fresh csrftoken cookie on the response).
+ */
+export async function getCsrfToken(): Promise<string | null> {
+  const fromCookie = getCookie("csrftoken");
+  if (fromCookie) return fromCookie;
+
+  try {
+    const response = await fetch(`${getAPIURL()}/auth/csrf`, {
+      method: "GET",
+      credentials: "include",
+    });
+    if (response.ok) {
+      const data = await response.json();
+      return getCookie("csrftoken") || data?.csrf_token || null;
+    }
+  } catch {
+    // Ignore. The subsequent request will surface any server-side CSRF error.
+  }
   return null;
 }
 
@@ -28,13 +60,12 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
     "Content-Type": "application/json",
   };
 
-  const csrfToken = getCookie("csrftoken");
-  if (
-    csrfToken &&
-    options.method &&
-    ["POST", "PUT", "PATCH", "DELETE"].includes(options.method)
-  ) {
-    headers["X-CSRFToken"] = csrfToken;
+  const method = (options.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrfToken = await getCsrfToken();
+    if (csrfToken) {
+      headers["X-CSRFToken"] = csrfToken;
+    }
   }
 
   // Merge with provided headers

@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     ApplicationViewSet,
     ChangePasswordAPIView,
+    CsrfTokenAPIView,
     InitiatePasswordResetViewAPIView,
     LoginAPIView,
     LogoutAPIView,
@@ -25,6 +26,7 @@ router.register("applications", ApplicationViewSet, basename="application")
 urlpatterns = [
     path("api/", include(router.urls)),
     path("api/auth/login", LoginAPIView.as_view(), name="login"),
+    path("api/auth/csrf", CsrfTokenAPIView.as_view(), name="csrf"),
     path("api/auth/logout", LogoutAPIView.as_view(), name="logout"),
     path("api/auth/signup", SignupAPIView.as_view(), name="signup"),
     path(

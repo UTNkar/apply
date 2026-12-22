@@ -91,6 +91,21 @@ class LoginAPIView(APIView):
         return Response({"message": "Invalid credentials"}, status=401)
 
 
+class CsrfTokenAPIView(APIView):
+    """
+    Return the current CSRF token and make sure the csrftoken cookie is set.
+
+    The frontend calls this when it has a session but no readable csrftoken
+    cookie (for example a session that predates a cookie-domain change).
+    Calling ``get_token`` also flags the cookie to be re-sent on the response.
+    """
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"csrf_token": get_token(request)})
+
+
 class SignupAPIView(APIView):
     """
     SignupAPIView handles user registration through the API.
@@ -453,6 +468,10 @@ class MyAccountAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        # Ensure a usable csrftoken cookie is present/refreshed whenever the
+        # frontend checks login state, so an existing session can never end up
+        # without a CSRF cookie after a cookie-domain change or cookie clear.
+        get_token(request)
         serializer = MemberSerializer(request.user)
         return Response(serializer.data, status=200)
 
