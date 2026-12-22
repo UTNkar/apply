@@ -114,21 +114,49 @@ LEFT JOIN legacy.wagtailimages_image i ON t.logo_id = i.id;
 -- 4. Role  (legacy.involvement_role -> backend_role)
 --    Teams are a many-to-many (step 4b). role_type 'engaged' -> 'involved'.
 --    election_email carried across; dropped: group_id, phone_number.
+--    fum_managed is computed here (migration 0016 only flags roles on an empty
+--    DB before this script runs) using the same criteria as that migration:
+--    roles in a FUM team, the University Board representative role, and the
+--    Historiographer role variants.
 -- ---------------------------------------------------------------------------
 INSERT INTO backend_role
     (id, role_type, archived, title_en, title_sv, description_en, description_sv,
-     contact_email, election_email, role_description_url)
-SELECT id,
-       CASE WHEN role_type = 'engaged' THEN 'involved' ELSE role_type END,
-       coalesce(archived, false),
-       coalesce(name_en, ''),
-       coalesce(name_sv, ''),
-       coalesce(description_en, ''),
-       coalesce(description_sv, ''),
-       coalesce(contact_email, ''),
-       coalesce(election_email, ''),
-       ''
-FROM legacy.involvement_role;
+     contact_email, election_email, role_description_url, fum_managed)
+SELECT r.id,
+       CASE WHEN r.role_type = 'engaged' THEN 'involved' ELSE r.role_type END,
+       coalesce(r.archived, false),
+       coalesce(r.name_en, ''),
+       coalesce(r.name_sv, ''),
+       coalesce(r.description_en, ''),
+       coalesce(r.description_sv, ''),
+       coalesce(r.contact_email, ''),
+       coalesce(r.election_email, ''),
+       '',
+       (
+           coalesce(r.name_en, '') IN ('Member of the University Board')
+           OR coalesce(r.name_sv, '') IN ('Konsistorieledamot')
+           OR coalesce(r.name_en, '') LIKE 'Historiographer%'
+           OR coalesce(r.name_sv, '') LIKE 'Historiograf%'
+           OR EXISTS (
+               SELECT 1
+               FROM legacy.involvement_role_teams rt
+               JOIN legacy.involvement_team t ON t.id = rt.team_id
+               WHERE rt.role_id = r.id
+                 AND (
+                     coalesce(t.name_en, '') IN (
+                         'The board', 'Election committee',
+                         'Presiding committee of the council',
+                         'Internal auditors', 'Techna',
+                         'The union magazine Techna'
+                     )
+                     OR coalesce(t.name_sv, '') IN (
+                         'Styrelsen', 'Valberedningen',
+                         'Talmanspresidiet', 'Internrevisorer'
+                     )
+                 )
+           )
+       )
+FROM legacy.involvement_role r;
 
 -- 4b. Role <-> Team m2m: ALL links from the old junction table.
 INSERT INTO backend_role_teams (role_id, team_id)

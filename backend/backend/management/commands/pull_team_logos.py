@@ -12,16 +12,16 @@ class Command(BaseCommand):
     help = (
         "Pull team logo images from the old moore Wagtail server, crop them "
         "to a left-aligned 160x160 px square (for 80x80 display on apply), "
-        "and push both the original and the cropped version to the turing "
+        "and push both the original and the cropped version to the babbage "
         "server.\n\n"
-        "Images are SCP'd from moore -> local (for ffmpeg processing) -> turing.\n\n"
+        "Images are SCP'd from moore -> local (for ffmpeg processing) -> babbage.\n\n"
         "Run this on your local computer BEFORE running setup_legacy_schema "
         "on the server.  Since the servers requires SSH key authentication, "
         "mount your ~/.ssh directory:\n\n"
         '  docker compose run --rm -v "$HOME/.ssh:/root/.ssh:ro" \\\n'
         "      backend python manage.py pull_team_logos \\\n"
         "      --moore-connection user@moore:/var/www/moore/src/media/images \\\n"
-        "      --turing-connection user@turing:/data/apply/backend/media/team_logos"
+        "      --babbage-connection user@babbage:/data/apply/backend/media/team_logos"
         "Replace connection strings above with your own SSH username and the"
         "correct hostnames and paths on the servers."
     )
@@ -41,13 +41,13 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
-            "--turing-connection",
+            "--babbage-connection",
             nargs="?",
             const="",
             default=None,
             help=(
-                "Full SCP remote path for the *destination* turing server, "
-                "e.g.\nuser@turing:/data/apply/backend/media/team_logos\n"
+                "Full SCP remote path for the *destination* babbage server, "
+                "e.g.\nuser@babbage:/data/apply/backend/media/team_logos\n"
                 "Final images (original + cropped square) are placed here.\n"
                 "If given without a value you will be prompted interactively."
             ),
@@ -55,7 +55,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         moore_connection: str | None = options["moore_connection"]
-        turing_connection: str | None = options["turing_connection"]
+        babbage_connection: str | None = options["babbage_connection"]
 
         if moore_connection is None:
             raise CommandError(
@@ -67,18 +67,18 @@ class Command(BaseCommand):
                 "Source SCP path (user@moore:/var/www/moore/src/media/images)"
             )
 
-        if turing_connection is None:
+        if babbage_connection is None:
             raise CommandError(
-                "--turing-connection is required.  Provide a full SCP remote "
-                "path like user@turing:/data/apply/backend/media/team_logos"
+                "--babbage-connection is required.  Provide a full SCP remote "
+                "path like user@babbage:/data/apply/backend/media/team_logos"
             )
-        if turing_connection == "":
-            turing_connection = self._prompt(
+        if babbage_connection == "":
+            babbage_connection = self._prompt(
                 "Destination SCP path "
-                "(user@turing:/data/apply/backend/media/team_logos)"
+                "(user@babbage:/data/apply/backend/media/team_logos)"
             )
 
-        self._pull_team_logos(moore_connection, turing_connection)
+        self._pull_team_logos(moore_connection, babbage_connection)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -96,17 +96,17 @@ class Command(BaseCommand):
         return f"{stem}.original{dot}{ext}"
 
     def _pull_team_logos(
-        self, moore_connection: str, turing_connection: str
+        self, moore_connection: str, babbage_connection: str
     ) -> None:
-        """SCP team logo originals from moore → local → turing.
+        """SCP team logo originals from moore → local → babbage.
 
         ``moore_connection`` is the full SCP remote path to the Wagtail
         original images directory, e.g.
         ``user@moore:/var/www/moore/src/media/images``.
 
-        ``turing_connection`` is the full SCP remote path where the final
+        ``babbage_connection`` is the full SCP remote path where the final
         files (original + cropped square) should land, e.g.
-        ``user@turing:/data/apply/backend/media/team_logos``.
+        ``user@babbage:/data/apply/backend/media/team_logos``.
 
         ffmpeg processing happens on the local machine between the two SCP
         transfers.
@@ -173,11 +173,11 @@ class Command(BaseCommand):
                     text=True,
                 )
 
-                # 3. SCP both files from local → turing
-                turing_original = f"{turing_connection}/{original_name}"
-                turing_square = f"{turing_connection}/{filename}"
-                self._scp(str(original_local), turing_original)
-                self._scp(str(square_local), turing_square)
+                # 3. SCP both files from local → babbage
+                babbage_original = f"{babbage_connection}/{original_name}"
+                babbage_square = f"{babbage_connection}/{filename}"
+                self._scp(str(original_local), babbage_original)
+                self._scp(str(square_local), babbage_square)
 
                 self.stdout.write(self.style.SUCCESS("  OK"))
                 succeeded += 1

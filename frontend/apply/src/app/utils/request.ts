@@ -1,4 +1,4 @@
-import { getAPIURL } from "./api";
+import { getAPIURL, getCsrfToken } from "./api";
 
 const API_URL = getAPIURL();
 
@@ -8,14 +8,6 @@ export enum Method {
     PUT = "PUT",
     DELETE = "DELETE"
 }
-
-function getCsrfTokenFromCookies() {
-    const csrfToken = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("csrftoken="))
-      ?.split("=")[1];  // Extract CSRF token from the cookies
-    return csrfToken;
-  };
 
 
 /**
@@ -45,9 +37,10 @@ export async function request(method: Method, url: string, body?: object, header
     }
 
     if (method !== Method.GET) {
+        // VERY IMPORTANT: CSRF token must be included in the headers for non-GET requests
+        const csrfToken = await getCsrfToken();
         options.headers = {
-            // VERY IMPORTANT: CSRF token must be included in the headers for non-GET requests
-            "X-CSRFToken": getCsrfTokenFromCookies() || "",
+            "X-CSRFToken": csrfToken || "",
             ...options.headers,
         };
     }
