@@ -3,6 +3,8 @@ from django.contrib.auth.hashers import check_password
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
+from django.db.models import Value
+from django.db.models.functions import Replace
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from .managers import MemberManager
@@ -64,10 +66,22 @@ class LoginAPIView(APIView):
         # The single field accepts either the member's email or their SSN.
         member = Member.find_user_by_email(identifier)
         if member is None:
-            # Stored SSNs are canonical (no dashes/spaces), so normalize the
-            # input before matching.
+            # Stored SSNs are inconsistent. Some are stored with a dash/space
+            # and some without. Canonicalize both the submitted identifier and
+            # the stored value (strip '-' and ' ') before comparing so either
+            # format matches either stored format.
             normalized_ssn = identifier.replace("-", "").replace(" ", "")
-            member = Member.objects.filter(ssn=normalized_ssn).first()
+            member = (
+                Member.objects.annotate(
+                    ssn_normalized=Replace(
+                        Replace("ssn", Value("-"), Value("")),
+                        Value(" "),
+                        Value(""),
+                    )
+                )
+                .filter(ssn_normalized=normalized_ssn)
+                .first()
+            )
 
             if member is None:
                 return Response({"message": "Invalid credentials"}, status=401)
