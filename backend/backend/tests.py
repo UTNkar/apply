@@ -211,6 +211,23 @@ class LoginTests(TestCase):
         response = self._login("20000101-1234")
         self.assertEqual(response.status_code, 200)
 
+    def test_login_with_dashed_ssn_stored(self):
+        # Some accounts are stored with a dash in their SSN. Logging in with
+        # either format must work.
+        User = get_user_model()
+        dashed = User.objects.create(
+            email="dashed@example.com",
+            name="Dashed User",
+            phone_number="+4600000001",
+            ssn="20000101-5678",
+            verified_email=True,
+            is_active=True,
+        )
+        dashed.set_password("StrongPass123!")
+        dashed.save()
+        self.assertEqual(self._login("20000101-5678").status_code, 200)
+        self.assertEqual(self._login("200001015678").status_code, 200)
+
     def test_login_with_username_is_rejected(self):
         # Username (name) login is not supported
         response = self._login("Login User")
